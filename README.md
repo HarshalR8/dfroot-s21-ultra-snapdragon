@@ -18,16 +18,24 @@ DirtyFrag page-cache exploit (CVE-2026-43284) to load a patched KernelSU LKM.
   (the Samsung-DEFEX credential-sync crash that killed the stock o1s build on this
   kernel is fixed; see `docs/PORTING_NOTES.md`).
 - ✅ **Stable shell root** — `/data/adb/ksu/bin/su` → `uid=0`, verified stable under
-  repeated root use.
-- 🚧 **On-device root apps + KernelSU manager UI** — work in progress. Needs the
-  `mrun` mount/inject layer + a live SELinux policy batch, plus an Android-15
-  `main.jar` writable-dex fix. Today root is usable from **adb / a shell**, not yet
-  from arbitrary on-device apps.
+  repeated root use (from `adb`/a shell; not through the app's "Run as root" box, which
+  uses the exploit's `sud` daemon and is unstable).
+- ✅ **KernelSU manager "Working \<LKM\> [Jailbreak mode]"** — recognizes the module,
+  reads kernel/device/SELinux state. Got here *without* the 650-command SELinux policy
+  grind: `p3q` honors `permissive`, so **init-domain + permissive** carried it. Needed
+  (see `docs/PORTING_NOTES.md`): un-stubbed init-domain transition in the kko, a manager
+  **signature rehash** (kko rebuilt to trust the debug-signed manager), and an Android-15
+  **writable-dex fix** (`DexReadOnlyGuard`).
+- 🚧 **Per-app root grant (manager Superuser list)** — the last gap. The `:root:0` libsu
+  root process loads (dex fix works) but its IPC bind-back to the manager hangs, so the
+  Superuser list doesn't populate and the manager can block on splash. Deeper libsu issue,
+  not the dex.
 
 | Use root from… | Works now? |
 |---|---|
 | Laptop over `adb` (`/data/adb/ksu/bin/su`) | ✅ yes |
-| On-device terminal app (Termux) / GUI root apps | 🚧 not yet (manager/SELinux WIP) |
+| KernelSU manager (status / kernel info) | ✅ "Working" |
+| Per-app grant UI / arbitrary GUI root apps | 🚧 root-service bind hang |
 
 ## Lineage & credits
 

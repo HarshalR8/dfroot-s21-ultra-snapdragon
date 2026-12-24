@@ -196,3 +196,41 @@ Android 15, kernel 5.4.274 HZB1. Ephemeral (reboot wipes it; re-run exploit).
 - Manager per-app grant UI: needs the Android-15 writable-dex fix + init-domain SELinux
   policy (timschneeb's libsu/pol_all model, regenerated for A15). Deferred.
 - The exact in-kernel reset trigger inside mrun/manager flow isn't pinned (avoided, not fixed).
+
+---
+
+## MANAGER WORKING on p3q ✅ (2026-12-24, biggest milestone)
+
+KernelSU manager shows **"Working <LKM> [Jailbreak mode]"** (green check) on
+SM-G998U1 / p3q / Android 15. Home tab fully populated (kernel/device/SELinux).
+Stable (no reset through load + mrun + manager launch).
+
+### The recipe that worked — NO 650-command policy grind needed
+p3q honors `permissive` (unlike timschneeb's forced-enforcing GXDH), so init-domain
++ permissive carried the manager without hand-building SELinux batches:
+1. **init-domain kko**: un-stub `transive_to_domain` (real `secctx_to_secid` ->
+   u:r:init:s0; removed the backwards-`secid_to_secctx` duplicate). Stable — writing
+   the FASTUH cred security struct does NOT reset p3q. Root ends in
+   `sec_system_init_shell` (init -> shell_exec transition); fine under permissive.
+2. **Manager signature rehash**: kko hardcodes KSU_EXPECTED_HASH. Rebuilt it with the
+   debug cert: `KSU_EXPECTED_SIZE=0x2e8`,
+   `KSU_EXPECTED_HASH=34b59364181283d4e00021b6b11e96f464de6bd7fab39e5bc51825cd608de255`
+   (= sha256 of ~/.android/debug.keystore cert, matches apksigner digest). Then the
+   manager, built + signed with that same debug key, is trusted.
+3. **Manager dex fix** (`DexReadOnlyGuard`) compiled in; `D/DexGuard: watching ...`
+   confirmed, no writable-dex crash.
+4. **mrun ran stable** (manual `mrun.sh mounts/services`) — was the reset suspect,
+   fine with init-domain. Created the `/system_ext/bin/su` + `/system/system_ext/bin/su`
+   mirrors; `su -c id` via PATH -> uid=0.
+5. Build the manager APK: `./gradlew :app:assembleRelease -PKEYSTORE_FILE=~/.android/debug.keystore
+   -PKEYSTORE_PASSWORD=android -PKEY_ALIAS=androiddebugkey -PKEY_PASSWORD=android`.
+
+### Remaining rough edges (not blockers for "Working")
+- **Superuser tab spins** (app list never loads): the libsu `RootService`/RootServerMain
+  root process is NOT spawning (no `app_process64`/`RootServerMain` in any log) — so
+  per-app grant UI isn't functional yet. The home "Working" comes from the kko ioctl,
+  not the root service. Likely libsu's root-shell path from the manager's untrusted_app
+  context, or the magica path. Next thing to chase.
+- Cosmetic: red "Manager version (30001) vs driver (32601) mismatch" banner — fix by
+  setting the manager versionCode to 32601.
+- DexGuard watches `/data/user/0/.../cache` (CE); libsu may use `user_de` — verify path.

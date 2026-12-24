@@ -21,3 +21,4 @@ kernel-ksu/check_symbol
 *.bak
 kko.o1s.bak
 app/.cxx/
+run_mgr_compile.sh

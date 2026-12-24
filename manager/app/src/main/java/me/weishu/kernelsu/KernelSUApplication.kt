@@ -59,6 +59,19 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
             webroot.mkdir()
         }
 
+        // Android 14+ refuses to load a writable dex; keep libsu's main.jar read-only
+        // so the :root:0 RootServerMain can load it (p3q / Android 15 fix). libsu writes
+        // main.jar to the device-encrypted (DE) cache for directBootAware apps, so watch
+        // BOTH the CE and DE cache dirs.
+        me.weishu.kernelsu.compat.DexReadOnlyGuard.install(cacheDir)
+        try {
+            me.weishu.kernelsu.compat.DexReadOnlyGuard.install(
+                createDeviceProtectedStorageContext().cacheDir
+            )
+        } catch (t: Throwable) {
+            android.util.Log.w("DexGuard", "DE cache watch failed", t)
+        }
+
         // Provide working env for rust's temp_dir()
         Os.setenv("TMPDIR", cacheDir.absolutePath, true)
 
