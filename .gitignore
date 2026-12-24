@@ -1,0 +1,23 @@
+# Gradle / Android build
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+# Kernel-module build artifacts (source stays; binaries are rebuilt)
+out/
+kernel-ksu/*.o
+kernel-ksu/*.ko
+kernel-ksu/*.lto.o
+kernel-ksu/.*.cmd
+kernel-ksu/Module.symvers
+kernel-ksu/modules.order
+kernel-ksu/check_symbol
+# keep the shipped prebuilt module in assets/kko (the loadable artifact)
+
+# backups / scratch
+*.bak
+kko.o1s.bak
+app/.cxx/

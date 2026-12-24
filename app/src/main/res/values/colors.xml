@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- OLED black + blue theme (S21 Ultra port) -->
+    <color name="oled_black">#FF000000</color>
+    <color name="surface_dark">#FF0D1117</color>
+    <color name="surface_variant">#FF161B22</color>
+    <color name="outline_dark">#FF2A3645</color>
+
+    <color name="blue_primary">#FF4C8DFF</color>
+    <color name="blue_primary_dark">#FF1F6FEB</color>
+    <color name="blue_container">#FF10243E</color>
+
+    <color name="on_surface">#FFE6EDF3</color>
+    <color name="on_surface_muted">#FF9DA7B3</color>
+</resources>
