@@ -234,3 +234,44 @@ p3q honors `permissive` (unlike timschneeb's forced-enforcing GXDH), so init-dom
 - Cosmetic: red "Manager version (30001) vs driver (32601) mismatch" banner — fix by
   setting the manager versionCode to 32601.
 - DexGuard watches `/data/user/0/.../cache` (CE); libsu may use `user_de` — verify path.
+
+---
+
+## Superuser bind — root-caused (2026-12-25), two bugs deep
+
+Chased the per-app-grant hang to the end. Two distinct bugs:
+
+**Bug 1 (FIXED): my DexGuard proactive-lock → EACCES.**
+`DexReadOnlyGuard` was locking main.jar 0444 *proactively* at startup, so libsu's
+*write* of a fresh main.jar failed `EACCES` -> SuperUserViewModel FileNotFoundException
+-> root service never launched -> main thread hung on splash. Fix: don't lock
+proactively; `clearStale()` (delete stale main.jar) on startup, and only the
+FileObserver locks RO *after* each write. After this, `RootServerMain` actually runs.
+
+**Bug 2 (OPEN): IPackageManager null → RootServerMain System.exit(1).**
+```
+NPE: IPackageManager.getApplicationInfo on null  (ContextImpl.createPackageContextAsUser)
+ -> RootServerMain.<init> -> System.exit status 1
+```
+The root process (domain `sec_system_init_shell`, uid 0) cannot get the `package`
+service from `servicemanager`. servicemanager hard-denies service-find by SID even
+under (real) permissive. NOT the fake-status (that's only served to uid>=10000).
+
+This is timschneeb's exact "IPackageManager null". Their fix: root process in **init**
+domain (stock policy lets init find services) via a SELinux `shelltrans` type-transition
+override (init+shell_exec->init) + pol_svcfix.
+
+### Why we can't just apply their fix
+Our kko build has **syscall hooks disabled** ("dispatcher unavailable at slot 42"), so
+the magic-reboot -> GRANT_ROOT -> driver-fd path is dead (dfkq/dfpol magic returns
+EPERM). No driver fd => no `SET_SEPOLICY` => can't apply SELinux batches from a helper.
+
+### Options to finish Bug 2
+1. **kko-side domain force**: make the granted root process stay in `init` on exec
+   (the shell currently transitions init+shell_exec->sec_system_init_shell). exec_sid is
+   per-exec so it won't simply propagate two execs deep (su->sh->app_process64); needs a
+   real approach (e.g. force the domain in the bprm/commit path, or hook the transition).
+2. **Re-enable a driver-fd path** for the manager (it already talks to the kko for
+   GET_INFO/features — route SET_SEPOLICY through that) and apply a p3q-regenerated
+   `pol_shelltrans`/`pol_svcfix` batch via the manager.
+Either is a real chunk of work. Manager core ("Working") is already committed.

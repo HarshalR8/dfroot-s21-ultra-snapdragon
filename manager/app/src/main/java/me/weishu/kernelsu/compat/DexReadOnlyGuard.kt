@@ -36,14 +36,27 @@ object DexReadOnlyGuard {
     }
 
     /**
-     * Watch cacheDir and lock main.jar the moment it appears/updates. Idempotent,
-     * and safe to call for several dirs — libsu uses the device-encrypted (DE)
-     * cache for directBootAware apps, so install() must be called for BOTH the CE
-     * cacheDir and createDeviceProtectedStorageContext().cacheDir.
+     * Delete a stale (possibly already read-only) main.jar so libsu can write a fresh
+     * one. MUST be called before the app touches the root service — a left-over 0444
+     * main.jar makes libsu's write fail with EACCES and the root service never binds.
+     */
+    fun clearStale(cacheDir: File) {
+        val jar = File(cacheDir, JAR)
+        if (jar.exists()) {
+            jar.setWritable(true, true)
+            val del = jar.delete()
+            Log.i(TAG, "clearStale ${jar.path} deleted=$del")
+        }
+    }
+
+    /**
+     * Watch cacheDir and lock main.jar the moment libsu finishes WRITING it (CLOSE_WRITE),
+     * before app_process64 reads the dex. Idempotent; call for BOTH the CE cacheDir and
+     * createDeviceProtectedStorageContext().cacheDir (libsu uses the DE cache for
+     * directBootAware apps). Does NOT lock proactively — that would block libsu's write.
      */
     @Suppress("DEPRECATION")
     fun install(cacheDir: File) {
-        lock(File(cacheDir, JAR)) // in case it already exists from a previous run
         val key = cacheDir.absolutePath
         if (observers.containsKey(key)) return
         val mask = FileObserver.CLOSE_WRITE or FileObserver.CREATE or FileObserver.MOVED_TO

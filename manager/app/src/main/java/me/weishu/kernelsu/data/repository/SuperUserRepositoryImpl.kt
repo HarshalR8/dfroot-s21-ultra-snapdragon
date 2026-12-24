@@ -129,12 +129,9 @@ class SuperUserRepositoryImpl : SuperUserRepository {
 
             val intent = Intent(ksuApp, KsuService::class.java)
 
-            // Android 14+: lock any existing libsu main.jar read-only before (re)bind,
-            // so RootServerMain can load it (Android-15 writable-dex fix). The
-            // FileObserver installed in KernelSUApplication covers the fresh-write race.
-            me.weishu.kernelsu.compat.DexReadOnlyGuard.lock(
-                java.io.File(ksuApp.cacheDir, "main.jar")
-            )
+            // Android-15 writable-dex handling lives in KernelSUApplication (clearStale +
+            // FileObserver on the DE cache). Do NOT proactively lock main.jar here — that
+            // blocks libsu's fresh write with EACCES and the service never binds.
 
             val task = RootService.bindOrTask(
                 intent,
