@@ -1,7 +1,10 @@
 package df.root;
 
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -39,6 +42,21 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             binding.outputView.append(msg);
             binding.outputScroll.post(() -> binding.outputScroll.fullScroll(View.FOCUS_DOWN));
         });
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.main_menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_superuser) {
+            startActivity(new Intent(this, SuperuserActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
     @Override

@@ -20,8 +20,9 @@ add_custom_command(
 )
 add_custom_target(splicehelper_bin DEPENDS "${SPLICEHELPER}")
 
-add_library(exp SHARED exp.c libcxx.S elf_parser.c)
+add_library(exp SHARED exp.c libcxx.S elf_parser.c ksugrant.c)
 add_dependencies(exp splicehelper_bin)
+target_include_directories(exp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ksu_uapi")
 
 set_source_files_properties(exp.c PROPERTIES OBJECT_DEPENDS
     "${CMAKE_SOURCE_DIR}/ko/dirtyfrag-android12-5.10.ko;\
