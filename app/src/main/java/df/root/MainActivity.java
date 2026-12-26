@@ -1,10 +1,7 @@
 package df.root;
 
 import android.content.ComponentName;
-import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -44,20 +41,7 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         });
     }
 
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.main_menu, menu);
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.action_superuser) {
-            startActivity(new Intent(this, SuperuserActivity.class));
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
+    private AppListView suListView;   // Superuser tab (grant)
 
     @Override
     protected void onResume() {
@@ -85,23 +69,24 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         super.onCreate(savedInstanceState);
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        // Full title shows via the custom TextView inside the toolbar layout;
+        // use the toolbar as the action bar but hide its own (clipped) title.
         setSupportActionBar(binding.toolbar);
-        // Baslik koddan (layout onbelleklerine karsi garanti):
-        // "DFRoot for S21" + baz firmware kucuk puntoyla.
         if (getSupportActionBar() != null) {
-            android.text.SpannableStringBuilder sb =
-                    new android.text.SpannableStringBuilder("DFRoot for S21 Ultra  ");
-            int start = sb.length();
-            sb.append("(Snapdragon · G998U1 HZB1)");
-            sb.setSpan(new android.text.style.RelativeSizeSpan(0.6f),
-                    start, sb.length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC),
-                    start, sb.length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            getSupportActionBar().setTitle(sb);
-            getSupportActionBar().setSubtitle("(@diabl0w github/xda)");
+            getSupportActionBar().setDisplayShowTitleEnabled(false);
         }
+
+        // Bottom tabs: Root controls / Superuser (grant).
+        suListView = new AppListView(this,
+                binding.suSearch, binding.suList, binding.suEmpty);
+        binding.bottomNav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            binding.rootSection.setVisibility(id == R.id.tab_root ? View.VISIBLE : View.GONE);
+            binding.superuserSection.setVisibility(id == R.id.tab_superuser ? View.VISIBLE : View.GONE);
+            if (id == R.id.tab_superuser) suListView.ensureLoaded();
+            return true;
+        });
+        binding.bottomNav.setSelectedItemId(R.id.tab_root);
 
         // o1s: same-boot reruns allowed (worker unlinks stale
         // markers at start and re-arms atomically). Never gate on /dev/df.
