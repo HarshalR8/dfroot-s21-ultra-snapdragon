@@ -49,7 +49,7 @@ Everything below is running on real hardware, not in theory:
 
 ## How to use it
 
-1. Install the APK: `adb install -r dirtyfrag.apk`
+1. Install the APK.
 2. Open **DFRoot** and keep it on-screen.
 3. Tap **Launch Root**. Wait for **`*** ROOT READY ***`** in the log — that's it, you're root.
 4. Grant apps root from the **SUPERUSER** menu (top-right) — just toggle the ones you want.
@@ -100,7 +100,7 @@ two reboot fixes above. Full engineering log in
 [`docs/PORTING_NOTES.md`](docs/PORTING_NOTES.md).
 
 > 🏆 This port is listed as a **hardware-tested** device on the
-> [Awesome Temporary Root](https://awesome-temporary-root.pages.dev/devices/?q=s21+ultra)
+> [Awesome Temporary Root](https://awesome-temporary-root.pages.dev/devices/?q=SM-G998U1)
 > project.
 
 ## Build
