@@ -107,30 +107,20 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         // markers at start and re-arms atomically). Never gate on /dev/df.
         binding.btnRun.setEnabled(true);
 
+        // Tek dugme: exploit + load tek tikla (basari olunca load otomatik).
         binding.btnRun.setOnClickListener(v -> {
             binding.btnRun.setEnabled(false);
             binding.outputView.setText("");
             boolean softReboot = binding.switchManualSoftReboot.isChecked();
-            mExec.execute(() -> runExploit(softReboot));
+            mExec.execute(() -> runExploitAndLoad(softReboot));
         });
 
-        binding.btnKsu.setOnClickListener(v -> {
-            binding.btnKsu.setEnabled(false);
-            mCmd.execute(() -> {
-                try {
-                    ExploitRunner.loadKsu(this, this);
-                } catch (Exception e) {
-                    report("loadKsu FAILED: " + e + "\n");
-                } finally {
-                    mMain.post(() -> binding.btnKsu.setEnabled(true));
-                }
-            });
-        });
-
+        // "Run as root": artik KernelSU su uzerinden (kalici, stabil yol).
+        // Eski sud daemon'u pencere kapandiktan sonra cihazi dusuruyordu.
         binding.btnShell.setOnClickListener(v -> {
             String cmd = binding.shellInput.getText().toString().trim();
             if (cmd.isEmpty()) return;
-            mCmd.execute(() -> ExploitRunner.sudShell(this, cmd));
+            mCmd.execute(() -> ExploitRunner.rootShell(this, cmd));
         });
 
         ComponentName bootReceiver = new ComponentName(this, BootReceiver.class);
@@ -155,6 +145,22 @@ public class MainActivity extends AppCompatActivity implements IReporter {
                 .getSharedPreferences("dfroot", MODE_PRIVATE)
                 .edit().putBoolean("auto_soft_reboot", checked).apply());
 
+        // Keep-awake (kernel wakelock via /sys/power/wake_lock): default ON.
+        // Prevents the deep-idle/charger-disconnect power-collapse reset that
+        // reboots this p3q when locked+unplugged. Toggling applies live if root
+        // is already loaded (su present); otherwise it takes effect on next Load.
+        boolean keepAwakePref = createDeviceProtectedStorageContext()
+                .getSharedPreferences("dfroot", MODE_PRIVATE)
+                .getBoolean("keep_awake", true);
+        binding.switchKeepAwake.setChecked(keepAwakePref);
+        binding.switchKeepAwake.setOnCheckedChangeListener((btn, checked) -> {
+            createDeviceProtectedStorageContext()
+                .getSharedPreferences("dfroot", MODE_PRIVATE)
+                .edit().putBoolean("keep_awake", checked).apply();
+            if (new File("/system_ext/bin/su").exists())
+                mCmd.execute(() -> ExploitRunner.keepAwake(this, checked));
+        });
+
         // Bildirim izni (Android 13+): boot bildirimi icin sart.
         // Manuel acilista istenir (boot'ta sorulamaz).
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -177,7 +183,6 @@ public class MainActivity extends AppCompatActivity implements IReporter {
             mBootWl.acquire(10 * 60 * 1000L);
             report("=== autoboot: window open, starting ===\n");
             binding.btnRun.setEnabled(false);
-            binding.btnKsu.setEnabled(false);
             binding.outputView.setText("");
             boolean softReboot = createDeviceProtectedStorageContext()
                     .getSharedPreferences("dfroot", MODE_PRIVATE)
@@ -231,27 +236,71 @@ public class MainActivity extends AppCompatActivity implements IReporter {
         report("autoboot: exploit ok, loading KernelSU (window open)\n");
         try {
             ExploitRunner.loadKsu(this, this);
+            boolean ka = createDeviceProtectedStorageContext()
+                    .getSharedPreferences("dfroot", MODE_PRIVATE)
+                    .getBoolean("keep_awake", true);
+            if (ka) ExploitRunner.keepAwake(this, true);
             report("autoboot: DONE\n");
             BootReceiver.cancelBootNotification(this);
         } catch (Exception e) {
             report("autoboot loadKsu FAILED: " + e + "\n");
         } finally {
-            mMain.post(() -> binding.btnKsu.setEnabled(true));
+            mMain.post(() -> binding.btnRun.setEnabled(true));
         }
     }
 
-    private void runExploit(boolean softReboot) {
+    /* One-click root: run the exploit on its own thread (nativeRunAll BLOCKS,
+     * holding the shell window open until loadKsu's nativeCloseWindow), and
+     * once /dev/df appears load the root engine (insmod kko + mrun mounts +
+     * pin). Mirrors the proven autoboot sequencing. No separate Load button. */
+    private void runExploitAndLoad(boolean softReboot) {
+        final int[] rcBox = new int[]{ -1 };
+        Thread exploit = new Thread(() -> {
+            try {
+                rcBox[0] = ExploitRunner.run(this, this, softReboot, false);
+            } catch (Exception e) {
+                Log.e(TAG, "exploit exception", e);
+                report("\nexploit exception: " + e + "\n");
+            }
+        }, "dfroot-exploit");
+        exploit.start();
         try {
-            int rc = ExploitRunner.run(this, this, softReboot, false);
-            String msg = rc == 0 ? "DFRoot: SUCCESS"
-                       : rc == 1 ? "DFRoot FAILED: ksud exited with error"
-                       : rc == 2 ? "DFRoot FAILED: check logs"
-                       : "DFRoot FAILED: failed to patch files";
+            // pencere one ciksin (onResume foreground=true yapar)
+            for (int i = 0; i < 30 && !foreground; i++) Thread.sleep(1000);
+            // /dev/df = basari isareti; pencere acikken bekle
+            boolean ready = false;
+            for (int i = 0; i < 180 && foreground; i++) {
+                if (new java.io.File("/dev/df").exists()) { ready = true; break; }
+                Thread.sleep(1000);
+            }
             String sudrc = ExploitRunner.readSudrc();
             if (sudrc != null) report("sudrc(exec errno): " + sudrc + "\n");
-            mMain.post(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+            if (!ready) {
+                report("\nDFRoot FAILED (no /dev/df in 180s, rc=" + rcBox[0] + ")\n");
+                mMain.post(() -> Toast.makeText(this, "DFRoot FAILED", Toast.LENGTH_LONG).show());
+                return;
+            }
+            if (!foreground) {
+                report("\nwindow closed, LOAD ABORTED (panic guard)\n");
+                return;
+            }
+            Thread.sleep(2000); // auto-ladder probe settle
+            if (!foreground) {
+                report("\nwindow closed during settle, LOAD ABORTED\n");
+                return;
+            }
+            report("\n=== exploit ok, loading root engine ===\n");
+            ExploitRunner.loadKsu(this, this); // nativeCloseWindow unblocks exploit
+            boolean keepAwake = createDeviceProtectedStorageContext()
+                    .getSharedPreferences("dfroot", MODE_PRIVATE)
+                    .getBoolean("keep_awake", true);
+            if (keepAwake) ExploitRunner.keepAwake(this, true);
+            report("\n*** ROOT READY ***\n");
+            mMain.post(() -> Toast.makeText(this, "Root ready", Toast.LENGTH_LONG).show());
+        } catch (InterruptedException ie) {
+            report("\ninterrupted\n");
         } catch (Exception e) {
-            Log.e(TAG, "exploit exception", e);
+            Log.e(TAG, "load exception", e);
             report("\nexception: " + e + "\n");
         } finally {
             mMain.post(() -> binding.btnRun.setEnabled(true));

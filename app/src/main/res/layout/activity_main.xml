@@ -105,17 +105,11 @@
                 android:layout_height="wrap_content"
                 android:text="Launch Root" />
 
-            <Button
-                android:id="@+id/btnKsu"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Load KernelSU" />
-
             <EditText
                 android:id="@+id/shellInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="root shell command (stateless, ≤70 chars)"
+                android:hint="root shell command"
                 android:singleLine="true" />
 
             <Button
@@ -123,6 +117,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Run as root" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchKeepAwake"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Keep awake (no reboot when locked)" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchManualSoftReboot"
